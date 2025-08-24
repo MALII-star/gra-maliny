@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gra: Zbieranie Malin+</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+    canvas { background: #a3d977; display: block; margin: 20px auto; border: 3px solid #333; }
+</style>
+</head>
+<body class="bg-green-100 text-center">
+
+<h1 class="text-3xl font-bold my-4">Zbieraj Maliny 🍓</h1>
+
+<div class="flex justify-center gap-6 mb-4">
+    <div>
+        <p class="font-bold">Maliny: <span id="raspberries">0</span></p>
+        <p class="font-bold">Monety: <span id="coins">0</span></p>
+        <p class="font-bold">Poziom: <span id="level">1</span> (EXP: <span id="exp">0</span>)</p>
+    </div>
+    <div>
+        <button id="exchangeBtn" class="bg-blue-500 text-white px-4 py-2 rounded">Wymień 10 malin na 1 monetę</button>
+    </div>
+</div>
+
+<!-- Sklep -->
+<div class="bg-white shadow-md rounded p-4 max-w-md mx-auto mb-6">
+    <h2 class="text-xl font-bold mb-2">Sklep (ulepszenia)</h2>
+    <button id="buyHoe" class="bg-green-500 text-white px-4 py-2 rounded mb-2 w-full">
+        Motyka (poziom <span id="hoeLevel">1</span>) - <span id="hoeCost">5</span> monet
+    </button>
+    <button id="buyBoots" class="bg-yellow-500 text-white px-4 py-2 rounded mb-2 w-full">
+        Buty (poziom <span id="bootsLevel">1</span>) - <span id="bootsCost">5</span> monet
+    </button>
+    <button id="buyAuto" class="bg-purple-500 text-white px-4 py-2 rounded mb-2 w-full">
+        Autozbieracz (poziom <span id="autoLevel">0</span>) - <span id="autoCost">10</span> monet
+    </button>
+    <button id="buyBag" class="bg-orange-500 text-white px-4 py-2 rounded mb-2 w-full">
+        Plecak (poziom <span id="bagLevel">1</span>) - <span id="bagCost">10</span> monet
+    </button>
+</div>
+
+<canvas id="gameCanvas" width="800" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// Dane gracza i ulepszeń
+let player = { x: 400, y: 250, size: 20, speed: 3 };
+let raspberries = [];
+let raspberryCount = 0;
+let coins = 0;
+let exp = 0;
+let level = 1;
+
+// Ulepszenia i koszty
+let hoeLevel = 1, hoeCost = 5, raspberryValue = 1;
+let bootsLevel = 1, bootsCost = 5;
+let autoLevel = 0, autoCost = 10, autoCollector = false, autoSpeed = 3000;
+let bagLevel = 1, bagCost = 10, bagCapacity = 50;
+
+// Losowe odradzanie malin co 1.5s
+setInterval(() => {
+    for (let i=0; i<Math.floor(Math.random()*3)+1; i++) { // od 1 do 3 malin naraz
+        raspberries.push({
+            x: Math.random() * (canvas.width - 20),
+            y: Math.random() * (canvas.height - 20),
+            size: 15,
+            gold: Math.random() < 0.1 // 10% szans na złotą malinę
+        });
+    }
+}, 1500);
+
+// Klawisze ruchu
+let keys = {};
+window.addEventListener("keydown", (e) => keys[e.key] = true);
+window.addEventListener("keyup", (e) => keys[e.key] = false);
+
+// Autozbieracz co określony czas
+setInterval(() => {
+    if (autoLevel > 0 && raspberries.length > 0) {
+        for (let j=0; j<autoLevel; j++) {
+            let nearestIndex = 0;
+            let nearestDist = Infinity;
+            for (let i = 0; i < raspberries.length; i++) {
+                let r = raspberries[i];
+                let dist = Math.hypot(player.x - r.x, player.y - r.y);
+                if (dist < nearestDist) {
+                    nearestDist = dist;
+                    nearestIndex = i;
+                }
+            }
+            collectRaspberry(nearestIndex);
+        }
+    }
+}, autoSpeed);
+
+// Funkcja zbierania malin (dodaje exp, złote maliny dają bonus)
+function collectRaspberry(index) {
+    let r = raspberries[index];
+    if (!r) return;
+    let value = raspberryValue;
+    if (r.gold) value *= 5; // złota malina daje x5
+    raspberryCount = Math.min(raspberryCount + value, bagCapacity);
+    exp += 1;
+    raspberries.splice(index, 1);
+    levelUpCheck();
+}
+
+// Sprawdzenie awansu poziomu
+function levelUpCheck() {
+    let expNeeded = level * 20;
+    if (exp >= expNeeded) {
+        exp -= expNeeded;
+        level++;
+        alert("Awans! Masz teraz poziom " + level);
+    }
+}
+
+// Aktualizacja pozycji i zbieranie malin
+function update() {
+    if (keys["ArrowUp"] || keys["w"]) player.y -= player.speed;
+    if (keys["ArrowDown"] || keys["s"]) player.y += player.speed;
+    if (keys["ArrowLeft"] || keys["a"]) player.x -= player.speed;
+    if (keys["ArrowRight"] || keys["d"]) player.x += player.speed;
+
+    player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+    player.y = Math.max(0, Math.min(canvas.height - player.size, player.y));
+
+    for (let i = raspberries.length - 1; i >= 0; i--) {
+        if (Math.hypot(player.x - raspberries[i].x, player.y - raspberries[i].y) < player.size) {
+            collectRaspberry(i);
+        }
+    }
+}
+
+// Rysowanie planszy
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = "blue";
+    ctx.fillRect(player.x, player.y, player.size, player.size);
+
+    raspberries.forEach(r => {
+        ctx.fillStyle = r.gold ? "gold" : "red";
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, r.size / 2, 0, Math.PI * 2);
+        ctx.fill();
+    });
+
+    requestAnimationFrame(loop);
+}
+
+function loop() {
+    update();
+    draw();
+    document.getElementById("raspberries").textContent = raspberryCount;
+    document.getElementById("coins").textContent = coins;
+    document.getElementById("exp").textContent = exp;
+    document.getElementById("level").textContent = level;
+    document.getElementById("hoeLevel").textContent = hoeLevel;
+    document.getElementById("bootsLevel").textContent = bootsLevel;
+    document.getElementById("autoLevel").textContent = autoLevel;
+    document.getElementById("bagLevel").textContent = bagLevel;
+    document.getElementById("hoeCost").textContent = hoeCost;
+    document.getElementById("bootsCost").textContent = bootsCost;
+    document.getElementById("autoCost").textContent = autoCost;
+    document.getElementById("bagCost").textContent = bagCost;
+}
+
+// Wymiana malin na monety
+document.getElementById("exchangeBtn").addEventListener("click", () => {
+    let sets = Math.floor(raspberryCount / 10);
+    if (sets > 0) {
+        coins += sets;
+        raspberryCount -= sets * 10;
+    }
+});
+
+// Ulepszenia:
+document.getElementById("buyHoe").addEventListener("click", () => {
+    if (coins >= hoeCost) {
+        coins -= hoeCost;
+        hoeLevel++;
+        raspberryValue += 1;
+        hoeCost = Math.floor(hoeCost * 1.5);
+        alert("Motyka ulepszona! Teraz zbierasz więcej malin.");
+    } else alert("Za mało monet!");
+});
+document.getElementById("buyBoots").addEventListener("click", () => {
+    if (coins >= bootsCost) {
+        coins -= bootsCost;
+        bootsLevel++;
+        player.speed += 0.5;
+        bootsCost = Math.floor(bootsCost * 1.5);
+        alert("Buty ulepszone! Poruszasz się szybciej.");
+    } else alert("Za mało monet!");
+});
+document.getElementById("buyAuto").addEventListener("click", () => {
+    if (coins >= autoCost) {
+        coins -= autoCost;
+        autoLevel++;
+        autoSpeed = Math.max(1000, autoSpeed - 500);
+        autoCost = Math.floor(autoCost * 2);
+        alert("Autozbieracz ulepszony! Zbiera szybciej/wiecej.");
+    } else alert("Za mało monet!");
+});
+document.getElementById("buyBag").addEventListener("click", () => {
+    if (coins >= bagCost) {
+        coins -= bagCost;
+        bagLevel++;
+        bagCapacity += 50;
+        bagCost = Math.floor(bagCost * 1.8);
+        alert("Plecak ulepszony! Możesz przechować więcej malin.");
+    } else alert("Za mało monet!");
+});
+
+loop();
+</script>
+</body>
+</html>
